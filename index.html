@@ -15,10 +15,15 @@ label i{color:#c62828;font-style:normal}
 .sugg button{padding:4px 8px;font-size:12px;border:1px dashed #a07d0c;border-radius:20px;background:#fdf0bd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tAdd{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:60px;height:60px;border:0;border-radius:50%;background:#1d2a33;color:#f2c230;font-size:34px;padding:0;box-shadow:0 3px 10px #0006}
 .actions{margin-top:14px}.actions .go{margin-top:0}
+.sugg{display:flex;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.sugg button{flex:0 0 calc(25% - 3px);width:auto}
+.bad,#pays.bad button{border:2px solid #c62828}
+#del{margin-top:48px;background:#c62828;border-color:#c62828;color:#fff}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom,0px));max-width:480px;margin:auto;background:#c62828;color:#fff;padding:12px;border-radius:8px;text-align:center}
 </style>
 <header><div><span id="lbl">🏠 Total du chantier</span><b id="total"></b></div><small id="status"></small></header>
 <main>
-<form id="form">
+<form id="form" novalidate>
 <label for="amount">💶 Montant (€) <i>*</i></label><input id="amount" inputmode="decimal" required>
 <label><input type="checkbox" id="refund"> ↩️ Remboursement ou retour</label>
 <label for="shop">🏪 Intitulé / magasin <i>*</i></label><input id="shop" required autocomplete="off"><div class="sugg" id="sShop"></div>
@@ -36,6 +41,7 @@ label i{color:#c62828;font-style:normal}
 <button id="config">⚙️ Réglages de synchronisation</button>
 </section>
 </main>
+<div id="toast" role="alert" hidden></div>
 <button id="tAdd" aria-label="Ajouter une dépense">+</button>
 <script>
 const $=id=>document.getElementById(id),PAY=['Liquide','Revolut','CBC','Belfius','Ecocheque'],
@@ -50,21 +56,24 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 function dist(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(c[j-1]+1,p[j]+1,p[j-1]+(a[i-1]!=b[j-1]));p=c}return p[b.length]}
 const uniq=a=>[...new Map(a.filter(Boolean).map(x=>[norm(x),x])).values()];
 function suggest(input,box,values){const t=norm($(input).value);
-const m=uniq(values).filter(v=>{const n=norm(v);return n!==t&&(!t||n.includes(t)||t.length>2&&(dist(t,n)<3||dist(t,n.slice(0,t.length))<2))}).slice(0,4);
-$(box).innerHTML=m.map(v=>`<button type="button" title="${esc(v)}">${esc(v)}</button>`).join('');
-[...$(box).children].forEach((b,i)=>b.onclick=()=>{$(input).value=m[i];suggests()})}
+const m=uniq(values).filter(v=>{const n=norm(v);return n!==t&&(!t||n.includes(t)||t.length>2&&(dist(t,n)<3||dist(t,n.slice(0,t.length))<2))}).slice(0,10);
+$(box).scrollLeft=0;$(box).innerHTML=m.map(v=>`<button type="button" title="${esc(v)}">${esc(v)}</button>`).join('');
+[...$(box).children].forEach((b,i)=>b.onclick=()=>{$(input).value=m[i];$(input).classList.remove('bad');suggests()})}
+let timer;function toast(m){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3000)}
+const clearBad=()=>{document.querySelectorAll('.bad').forEach(x=>x.classList.remove('bad'));$('toast').hidden=true};
 function suggests(){const count={};rows.forEach(r=>count[r.shop]=(count[r.shop]||0)+1);
 suggest('shop','sShop',Object.keys(count).sort((a,b)=>count[b]-count[a]));suggest('poste','sPoste',[...rows.map(r=>r.poste),...POSTES])}
-function setPay(p){pay=p;$('pays').innerHTML=PAY.map(x=>`<button type="button" data-p="${x}" class="${x==p?'on':''}">${IP[x]} ${x}</button>`).join('');[...$('pays').children].forEach(b=>b.onclick=()=>setPay(b.dataset.p))}
+function setPay(p){pay=p;$('pays').classList.remove('bad');$('pays').innerHTML=PAY.map(x=>`<button type="button" data-p="${x}" class="${x==p?'on':''}">${IP[x]} ${x}</button>`).join('');[...$('pays').children].forEach(b=>b.onclick=()=>setPay(b.dataset.p))}
 function options(id,label,vals){const v=$(id).value;$(id).innerHTML=`<option value="">${label}</option>`+uniq(vals).sort().map(x=>`<option>${esc(x)}</option>`).join('');$(id).value=v}
 function render(){options('fShop','Magasin',rows.map(r=>r.shop));options('fPay','Paiement',PAY);options('fPoste','Poste',rows.map(r=>r.poste));
 const q=norm($('q').value),on=!$('hist').hidden;
 const l=rows.filter(r=>!on||(!q||norm([r.shop,r.desc,r.poste,r.amount].join(' ')).includes(q))&&(!$('fShop').value||norm(r.shop)==norm($('fShop').value))&&(!$('fPay').value||r.pay==$('fPay').value)&&(!$('fPoste').value||norm(r.poste)==norm($('fPoste').value))&&(!$('from').value||r.date>=$('from').value)&&(!$('to').value||r.date<=$('to').value)).sort((a,b)=>b.date.localeCompare(a.date));
 $('total').textContent=eur(l.reduce((s,r)=>s+Number(r.amount),0));$('lbl').textContent=on&&l.length<rows.length?`🔍 Total filtré (${l.length})`:'🏠 Total du chantier';
 $('list').innerHTML=l.map(r=>`<div class="item" data-id="${esc(r.id)}"><div>${esc(r.shop)}<small>${r.date.split('-').reverse().join('/')}, ${IP[r.pay]||''} ${esc(r.pay)}${r.poste?', 🔨 '+esc(r.poste):''}</small><small>${esc(r.desc)}</small></div><b>${eur(Number(r.amount))}</b></div>`).join('')||'<p>Aucune dépense à afficher.</p>';
+$('total').hidden=!on;if(!on)$('lbl').textContent=edit?'✏️ Modifier la dépense':'➕ Ajouter une nouvelle dépense';
 $('status').textContent=!cfg?'⚠️ Non configuré':queue.length?`⏳ ${queue.length} en attente`:'✅ Synchronisé'}
 function view(h){$('hist').hidden=!h;$('form').hidden=h;$('tAdd').hidden=!h;render();scrollTo(0,0)}
-function reset(){edit=null;$('form').reset();$('date').value=today();setPay('');$('del').hidden=true;suggests()}
+function reset(){edit=null;$('form').reset();clearBad();$('date').value=today();setPay('');$('del').hidden=true;suggests()}
 const apply=(a,o)=>{a=a.filter(r=>r.id!==(o.row?o.row.id:o.id));if(o.row)a.push(o.row);return a};
 function change(o){rows=apply(rows,o);queue.push(o);save('rows',rows);save('queue',queue);sync()}
 async function call(body){const r=await(await fetch(cfg.url,{method:'POST',body:JSON.stringify({key:cfg.key,...body})})).json();if(r.error)throw Error(r.error);return r}
@@ -72,13 +81,16 @@ async function sync(){if(!cfg||busy)return render();busy=true;
 try{while(queue.length){await call(queue[0]);queue.shift();save('queue',queue)}
 const r=await call({action:'list'});rows=queue.reduce(apply,r.rows);save('rows',rows);busy=false;render();suggests()}
 catch(e){busy=false;render();$('status').textContent='⚠️ Non synchronisé : '+(navigator.onLine?e.message:'hors ligne')}}
+$('form').oninput=e=>e.target.classList.remove('bad');
 $('form').onsubmit=e=>{e.preventDefault();const n=Number($('amount').value.replace(/[€\s]/g,'').replace(',','.'));
-if(!n)return alert('Indique un montant, par exemple 38,50');if(!pay)return alert('Choisis un moyen de paiement');
+const bad={amount:!n,shop:!$('shop').value.trim(),pays:!pay,date:!$('date').value};
+for(const k in bad)$(k).classList.toggle('bad',bad[k]);
+if(Object.values(bad).includes(true))return toast('⚠️ Tous les champs obligatoires ne sont pas remplis');
 const known=v=>uniq([...rows.flatMap(r=>[r.shop,r.poste]),...POSTES]).find(x=>norm(x)==norm(v))||v.trim();
 change({action:'save',row:{id:edit||Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:$('date').value,shop:known($('shop').value),amount:$('refund').checked?-Math.abs(n):n,pay,poste:known($('poste').value),desc:$('desc').value.trim()}});
 reset();view(true)};
 $('list').onclick=e=>{const d=e.target.closest('.item');if(!d)return;const r=rows.find(x=>x.id===d.dataset.id);view(false);reset();edit=r.id;
-for(const k of ['date','shop','poste','desc'])$(k).value=r[k];$('amount').value=Math.abs(r.amount);$('refund').checked=r.amount<0;setPay(r.pay);$('del').hidden=false;suggests()};
+for(const k of ['date','shop','poste','desc'])$(k).value=r[k];$('amount').value=Math.abs(r.amount);$('refund').checked=r.amount<0;setPay(r.pay);$('del').hidden=false;suggests();render()};
 $('del').onclick=()=>{if(confirm('Supprimer cette dépense ?')){change({action:'delete',id:edit});reset();view(true)}};
 $('cancel').onclick=()=>{reset();view(true)};
 $('config').onclick=()=>{const url=prompt('URL du script (finit par /exec)',cfg?.url||''),key=url&&prompt('Clé secrète',cfg?.key||'');if(key){cfg={url:url.trim(),key:key.trim()};save('cfg',cfg);sync()}};
