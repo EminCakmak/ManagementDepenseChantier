@@ -1,41 +1,47 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chantier</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#f2c230">
 <style>
-*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:#e9ebe8;color:#1d2a33;padding-bottom:80px}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:#e9ebe8;color:#1d2a33;padding-bottom:100px}
 header{background:#f2c230 repeating-linear-gradient(90deg,#1d2a33 0 1px,transparent 1px 10px) bottom/100% 8px no-repeat;padding:14px 16px 18px}
 header b{font-size:30px;display:block}main{padding:12px;max-width:520px;margin:auto}
 label{display:block;margin:10px 0 3px}input,select,button{font:inherit;width:100%;padding:11px;border:1px solid #9aa3a0;border-radius:6px;background:#fff;color:inherit}
 input[type=checkbox]{width:auto}.row{display:flex;gap:6px;flex-wrap:wrap}.row>*{flex:1;min-width:90px}
 button.on,.go{background:#1d2a33;color:#fff}.go{margin-top:14px}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;padding:8px;gap:8px}
 .item{background:#fff;padding:10px;margin-top:6px;border-radius:6px;display:flex;justify-content:space-between;gap:10px}.item small{display:block;color:#56636b}
 [hidden]{display:none!important}
+header{display:flex;align-items:center;gap:8px}header>div{flex:0 0 65%;min-width:0}#status{flex:1;text-align:right}
+label i{color:#c62828;font-style:normal}
+.sugg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:4px}
+.sugg button{padding:4px 8px;font-size:12px;border:1px dashed #a07d0c;border-radius:20px;background:#fdf0bd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tAdd{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:60px;height:60px;border:0;border-radius:50%;background:#1d2a33;color:#f2c230;font-size:34px;padding:0;box-shadow:0 3px 10px #0006}
+.actions{margin-top:14px}.actions .go{margin-top:0}
 </style>
-<header><span id="lbl">Total du chantier</span><b id="total"></b><small id="status"></small></header>
+<header><div><span id="lbl">🏠 Total du chantier</span><b id="total"></b></div><small id="status"></small></header>
 <main>
 <form id="form">
-<label for="amount">Montant (€)</label><input id="amount" inputmode="decimal" required>
-<label><input type="checkbox" id="refund"> Remboursement ou retour</label>
-<label for="shop">Intitulé / magasin</label><input id="shop" required autocomplete="off"><div class="row" id="sShop"></div>
-<label>Paiement</label><div class="row" id="pays"></div>
-<label for="date">Date</label><input type="date" id="date" required>
-<label for="poste">Poste de travaux (facultatif)</label><input id="poste" autocomplete="off"><div class="row" id="sPoste"></div>
-<label for="desc">Description</label><input id="desc">
-<button class="go">Enregistrer</button><button type="button" id="del" hidden>Supprimer la dépense</button><button type="button" id="cancel" hidden>Annuler</button>
+<label for="amount">💶 Montant (€) <i>*</i></label><input id="amount" inputmode="decimal" required>
+<label><input type="checkbox" id="refund"> ↩️ Remboursement ou retour</label>
+<label for="shop">🏪 Intitulé / magasin <i>*</i></label><input id="shop" required autocomplete="off"><div class="sugg" id="sShop"></div>
+<label>💳 Paiement <i>*</i></label><div class="row" id="pays"></div>
+<label for="date">📅 Date <i>*</i></label><input type="date" id="date" required>
+<label for="desc">📝 Description</label><input id="desc">
+<label for="poste">🔨 Poste de travaux</label><input id="poste" autocomplete="off"><div class="sugg" id="sPoste"></div>
+<div class="row actions"><button type="button" id="cancel">Annuler</button><button class="go">✅ Enregistrer</button></div><button type="button" id="del" hidden>🗑️ Supprimer la dépense</button>
 </form>
 <section id="hist" hidden>
-<input id="q" placeholder="Rechercher" aria-label="Rechercher">
+<input id="q" placeholder="🔍 Rechercher" aria-label="Rechercher">
 <div class="row"><select id="fShop"></select><select id="fPay"></select><select id="fPoste"></select></div>
 <div class="row"><label>Du <input type="date" id="from"></label><label>Au <input type="date" id="to"></label></div>
 <div id="list"></div>
-<button id="config">Réglages de synchronisation</button>
+<button id="config">⚙️ Réglages de synchronisation</button>
 </section>
 </main>
-<nav><button id="tAdd">Ajouter</button><button id="tHist">Historique</button></nav>
+<button id="tAdd" aria-label="Ajouter une dépense">+</button>
 <script>
 const $=id=>document.getElementById(id),PAY=['Liquide','Revolut','CBC','Belfius','Ecocheque'],
 POSTES=['Électricité','Plomberie','Sanitaires','Chauffage','Toiture','Isolation','Plafonnage','Peinture','Châssis','Gros œuvre','Plancher','Carrelage','Menuiserie','Outillage','Évacuation déchets','Divers'];
 const load=(k,d)=>{try{return JSON.parse(localStorage[k])}catch{return d}},save=(k,v)=>localStorage[k]=JSON.stringify(v);
+const IP={Liquide:'💵',Revolut:'📱',CBC:'🏦',Belfius:'🏛️',Ecocheque:'🌱'};
 let rows=load('rows',[]),queue=load('queue',[]),cfg=load('cfg',null),pay='',edit=null,busy=false;
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -44,40 +50,40 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 function dist(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(c[j-1]+1,p[j]+1,p[j-1]+(a[i-1]!=b[j-1]));p=c}return p[b.length]}
 const uniq=a=>[...new Map(a.filter(Boolean).map(x=>[norm(x),x])).values()];
 function suggest(input,box,values){const t=norm($(input).value);
-const m=uniq(values).filter(v=>{const n=norm(v);return n!==t&&(!t||n.includes(t)||t.length>2&&(dist(t,n)<3||dist(t,n.slice(0,t.length))<2))}).slice(0,6);
-$(box).innerHTML=m.map(v=>`<button type="button">${esc(v)}</button>`).join('');
+const m=uniq(values).filter(v=>{const n=norm(v);return n!==t&&(!t||n.includes(t)||t.length>2&&(dist(t,n)<3||dist(t,n.slice(0,t.length))<2))}).slice(0,4);
+$(box).innerHTML=m.map(v=>`<button type="button" title="${esc(v)}">${esc(v)}</button>`).join('');
 [...$(box).children].forEach((b,i)=>b.onclick=()=>{$(input).value=m[i];suggests()})}
 function suggests(){const count={};rows.forEach(r=>count[r.shop]=(count[r.shop]||0)+1);
 suggest('shop','sShop',Object.keys(count).sort((a,b)=>count[b]-count[a]));suggest('poste','sPoste',[...rows.map(r=>r.poste),...POSTES])}
-function setPay(p){pay=p;$('pays').innerHTML=PAY.map(x=>`<button type="button" class="${x==p?'on':''}">${x}</button>`).join('');[...$('pays').children].forEach(b=>b.onclick=()=>setPay(b.textContent))}
+function setPay(p){pay=p;$('pays').innerHTML=PAY.map(x=>`<button type="button" data-p="${x}" class="${x==p?'on':''}">${IP[x]} ${x}</button>`).join('');[...$('pays').children].forEach(b=>b.onclick=()=>setPay(b.dataset.p))}
 function options(id,label,vals){const v=$(id).value;$(id).innerHTML=`<option value="">${label}</option>`+uniq(vals).sort().map(x=>`<option>${esc(x)}</option>`).join('');$(id).value=v}
 function render(){options('fShop','Magasin',rows.map(r=>r.shop));options('fPay','Paiement',PAY);options('fPoste','Poste',rows.map(r=>r.poste));
 const q=norm($('q').value),on=!$('hist').hidden;
 const l=rows.filter(r=>!on||(!q||norm([r.shop,r.desc,r.poste,r.amount].join(' ')).includes(q))&&(!$('fShop').value||norm(r.shop)==norm($('fShop').value))&&(!$('fPay').value||r.pay==$('fPay').value)&&(!$('fPoste').value||norm(r.poste)==norm($('fPoste').value))&&(!$('from').value||r.date>=$('from').value)&&(!$('to').value||r.date<=$('to').value)).sort((a,b)=>b.date.localeCompare(a.date));
-$('total').textContent=eur(l.reduce((s,r)=>s+Number(r.amount),0));$('lbl').textContent=on?`Total affiché, ${l.length} dépense(s)`:'Total du chantier';
-$('list').innerHTML=l.map(r=>`<div class="item" data-id="${esc(r.id)}"><div>${esc(r.shop)}<small>${r.date.split('-').reverse().join('/')}, ${esc(r.pay)}${r.poste?', '+esc(r.poste):''}</small><small>${esc(r.desc)}</small></div><b>${eur(Number(r.amount))}</b></div>`).join('')||'<p>Aucune dépense à afficher.</p>';
-$('status').textContent=!cfg?'Synchronisation non configurée':queue.length?`${queue.length} changement(s) à synchroniser`:'Synchronisé'}
-function view(h){$('hist').hidden=!h;$('form').hidden=h;$('tAdd').className=h?'':'on';$('tHist').className=h?'on':'';render();scrollTo(0,0)}
-function reset(){edit=null;$('form').reset();$('date').value=today();setPay('');$('del').hidden=$('cancel').hidden=true;suggests()}
+$('total').textContent=eur(l.reduce((s,r)=>s+Number(r.amount),0));$('lbl').textContent=on&&l.length<rows.length?`🔍 Total filtré (${l.length})`:'🏠 Total du chantier';
+$('list').innerHTML=l.map(r=>`<div class="item" data-id="${esc(r.id)}"><div>${esc(r.shop)}<small>${r.date.split('-').reverse().join('/')}, ${IP[r.pay]||''} ${esc(r.pay)}${r.poste?', 🔨 '+esc(r.poste):''}</small><small>${esc(r.desc)}</small></div><b>${eur(Number(r.amount))}</b></div>`).join('')||'<p>Aucune dépense à afficher.</p>';
+$('status').textContent=!cfg?'⚠️ Non configuré':queue.length?`⏳ ${queue.length} en attente`:'✅ Synchronisé'}
+function view(h){$('hist').hidden=!h;$('form').hidden=h;$('tAdd').hidden=!h;render();scrollTo(0,0)}
+function reset(){edit=null;$('form').reset();$('date').value=today();setPay('');$('del').hidden=true;suggests()}
 const apply=(a,o)=>{a=a.filter(r=>r.id!==(o.row?o.row.id:o.id));if(o.row)a.push(o.row);return a};
 function change(o){rows=apply(rows,o);queue.push(o);save('rows',rows);save('queue',queue);sync()}
 async function call(body){const r=await(await fetch(cfg.url,{method:'POST',body:JSON.stringify({key:cfg.key,...body})})).json();if(r.error)throw Error(r.error);return r}
 async function sync(){if(!cfg||busy)return render();busy=true;
 try{while(queue.length){await call(queue[0]);queue.shift();save('queue',queue)}
 const r=await call({action:'list'});rows=queue.reduce(apply,r.rows);save('rows',rows);busy=false;render();suggests()}
-catch(e){busy=false;render();$('status').textContent='Non synchronisé : '+(navigator.onLine?e.message:'hors ligne')}}
+catch(e){busy=false;render();$('status').textContent='⚠️ Non synchronisé : '+(navigator.onLine?e.message:'hors ligne')}}
 $('form').onsubmit=e=>{e.preventDefault();const n=Number($('amount').value.replace(/[€\s]/g,'').replace(',','.'));
 if(!n)return alert('Indique un montant, par exemple 38,50');if(!pay)return alert('Choisis un moyen de paiement');
 const known=v=>uniq([...rows.flatMap(r=>[r.shop,r.poste]),...POSTES]).find(x=>norm(x)==norm(v))||v.trim();
 change({action:'save',row:{id:edit||Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:$('date').value,shop:known($('shop').value),amount:$('refund').checked?-Math.abs(n):n,pay,poste:known($('poste').value),desc:$('desc').value.trim()}});
-const was=edit;reset();if(was)view(true);else{render();$('status').textContent='Dépense enregistrée'}};
+reset();view(true)};
 $('list').onclick=e=>{const d=e.target.closest('.item');if(!d)return;const r=rows.find(x=>x.id===d.dataset.id);view(false);reset();edit=r.id;
-for(const k of ['date','shop','poste','desc'])$(k).value=r[k];$('amount').value=Math.abs(r.amount);$('refund').checked=r.amount<0;setPay(r.pay);$('del').hidden=$('cancel').hidden=false;suggests()};
+for(const k of ['date','shop','poste','desc'])$(k).value=r[k];$('amount').value=Math.abs(r.amount);$('refund').checked=r.amount<0;setPay(r.pay);$('del').hidden=false;suggests()};
 $('del').onclick=()=>{if(confirm('Supprimer cette dépense ?')){change({action:'delete',id:edit});reset();view(true)}};
 $('cancel').onclick=()=>{reset();view(true)};
 $('config').onclick=()=>{const url=prompt('URL du script (finit par /exec)',cfg?.url||''),key=url&&prompt('Clé secrète',cfg?.key||'');if(key){cfg={url:url.trim(),key:key.trim()};save('cfg',cfg);sync()}};
 $('shop').oninput=$('poste').oninput=suggests;['q','fShop','fPay','fPoste','from','to'].forEach(i=>$(i).oninput=render);
-$('tAdd').onclick=()=>{if(edit)reset();view(false)};$('tHist').onclick=()=>view(true);
+$('tAdd').onclick=()=>{reset();view(false)};
 addEventListener('online',sync);if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
-reset();view(false);sync();
+reset();view(true);sync();
 </script></html>
